@@ -322,6 +322,36 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   height: 420px;
 }
 
+/* ---------- Заметка к графику ---------- */
+.note-area {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.note-label {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.note-input {
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+  resize: vertical;
+  min-height: 54px;
+}
+
+.note-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
 /* ---------- Подвал ---------- */
 .footer {
   text-align: center;
@@ -489,6 +519,38 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   font-size: 0.8rem;
   margin-top: 2px;
 }
+
+.cab-note {
+  color: var(--text);
+  font-size: 0.85rem;
+  margin-top: 6px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cab-item-editing { flex-direction: column; align-items: stretch; }
+
+.cab-note-input {
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+  resize: vertical;
+  width: 100%;
+}
+
+.cab-note-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.cab-item-editing .cab-actions { justify-content: flex-end; }
 
 .cab-actions { display: flex; gap: 6px; flex: 0 0 auto; }
 

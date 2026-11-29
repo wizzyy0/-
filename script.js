@@ -9,6 +9,7 @@ const swapCheckbox = document.getElementById('swapAxes');
 const errorBox = document.getElementById('error');
 const chartCard = document.getElementById('chartCard');
 const downloadBtn = document.getElementById('download');
+const noteInput = document.getElementById('chartNote');
 const root = document.documentElement;
 const name1Input = document.getElementById('name1');
 const name2Input = document.getElementById('name2');
@@ -234,10 +235,52 @@ function fmt(n) {
 
 /* ---------- Экспорт PNG ---------- */
 
+// заметка рисуется ниже графика; шрифты/отступы масштабируем под DPR canvas,
+// иначе текст будет в 2 раза мельче самой картинки (canvas рендерится с учётом devicePixelRatio)
 function downloadPNG() {
   if (!chart) return;
+  const src = chart.canvas;
+  const cssW = src.getBoundingClientRect().width || src.width;
+  const dpr = src.width / cssW || 1;
+  const pad = Math.round(24 * dpr);
+  const lineH = Math.round(22 * dpr);
+  const font = `${Math.round(15 * dpr)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`;
+
+  const note = noteInput.value.trim();
+  const out = document.createElement('canvas');
+  const ctx = out.getContext('2d');
+
+  // перенос слов заметки на строки по ширине графика
+  ctx.font = font;
+  const maxW = src.width - pad * 2;
+  const lines = [];
+  let line = '';
+  note.split(/\s+/).filter(Boolean).forEach((w) => {
+    const test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; }
+    else line = test;
+  });
+  if (line) lines.push(line);
+
+  const noteH = lines.length ? lines.length * lineH + Math.round(10 * dpr) : 0;
+  out.width = src.width;
+  out.height = src.height + noteH;
+
+  // белый фон вместо прозрачного — заметка читается в любой просмотрщике
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(src, 0, 0);
+
+  if (lines.length) {
+    ctx.font = font;
+    ctx.fillStyle = '#3d4148';
+    ctx.textBaseline = 'top';
+    let y = src.height + Math.round(6 * dpr);
+    lines.forEach((l) => { ctx.fillText(l, pad, y); y += lineH; });
+  }
+
   const a = document.createElement('a');
-  a.href = chart.toBase64Image('image/png', 1);
+  a.href = out.toDataURL('image/png');
   a.download = 'graph.png';
   a.click();
 }
@@ -518,6 +561,7 @@ function saveChartToCabinet() {
     col1: c1,
     col2: c2,
     swapped: swapCheckbox.checked,
+    note: noteInput.value.trim(),
     rows
   };
 
@@ -570,6 +614,13 @@ function renderCabinet() {
     info.appendChild(name);
     info.appendChild(date);
 
+    if (item.note) {
+      const noteDiv = document.createElement('div');
+      noteDiv.className = 'cab-note';
+      noteDiv.textContent = item.note;
+      info.appendChild(noteDiv);
+    }
+
     const actions = document.createElement('div');
     actions.className = 'cab-actions';
 
@@ -578,6 +629,13 @@ function renderCabinet() {
     loadBtn.type = 'button';
     loadBtn.textContent = 'Загрузить';
     loadBtn.addEventListener('click', () => loadChartFromCabinet(item));
+
+    // заметка: показывается под названием; по клику — редактирование прямо в кабинете
+    const noteBtn = document.createElement('button');
+    noteBtn.className = 'btn btn-ghost btn-sm';
+    noteBtn.type = 'button';
+    noteBtn.textContent = 'Заметка';
+    noteBtn.addEventListener('click', () => editNoteInCabinet(row, item));
 
     const delBtn = document.createElement('button');
     delBtn.className = 'btn btn-ghost btn-sm cab-del';
@@ -591,6 +649,7 @@ function renderCabinet() {
     });
 
     actions.appendChild(loadBtn);
+    actions.appendChild(noteBtn);
     actions.appendChild(delBtn);
 
     row.appendChild(info);
@@ -599,10 +658,51 @@ function renderCabinet() {
   });
 }
 
+// редактирование заметки сохранённого графика прямо в кабинете
+function editNoteInCabinet(row, item) {
+  row.innerHTML = '';
+  row.classList.add('cab-item-editing');
+
+  const ta = document.createElement('textarea');
+  ta.className = 'cab-note-input';
+  ta.rows = 2;
+  ta.maxLength = 300;
+  ta.value = item.note || '';
+  ta.placeholder = 'Заметка к графику…';
+
+  const btns = document.createElement('div');
+  btns.className = 'cab-actions';
+
+  const saveBtn = document.createElement('button');
+  saveBtn.className = 'btn btn-primary btn-sm';
+  saveBtn.type = 'button';
+  saveBtn.textContent = 'Сохранить';
+  saveBtn.addEventListener('click', () => {
+    const fresh = getCharts(currentLogin());
+    const it = fresh.find(c => c.id === item.id);
+    if (it) it.note = ta.value.trim();
+    setCharts(currentLogin(), fresh);
+    renderCabinet();
+  });
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.className = 'btn btn-ghost btn-sm';
+  cancelBtn.type = 'button';
+  cancelBtn.textContent = 'Отмена';
+  cancelBtn.addEventListener('click', renderCabinet);
+
+  btns.appendChild(saveBtn);
+  btns.appendChild(cancelBtn);
+  row.appendChild(ta);
+  row.appendChild(btns);
+  ta.focus();
+}
+
 function loadChartFromCabinet(item) {
   name1Input.value = item.col1;
   name2Input.value = item.col2;
   swapCheckbox.checked = !!item.swapped;
+  noteInput.value = item.note || '';
 
   tableBody.innerHTML = '';
   rowCounter = 0;

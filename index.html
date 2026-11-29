@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hz / dB — построение графика</title>
-  <link rel="icon" type="image/png" href="favicon.png?v=15">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=15">
+  <link rel="icon" type="image/png" href="favicon.png?v=16">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=16">
   <meta property="og:title" content="Hz / dB — построение графика">
   <meta property="og:description" content="Введите значения в таблицу — и постройте график одним нажатием">
-  <meta property="og:image" content="https://wizzyy0.github.io/-/og-image.jpg?v=15">
+  <meta property="og:image" content="https://wizzyy0.github.io/-/og-image.jpg?v=16">
   <meta name="twitter:card" content="summary">
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <script>
     // применяем тему до первой отрисовки — чтобы не мигало
@@ -124,6 +124,10 @@
       <div class="chart-wrap">
         <canvas id="chart"></canvas>
       </div>
+      <div class="note-area">
+        <label class="note-label" for="chartNote">Заметка к графику — будет написана ниже графика в скачанном PNG</label>
+        <textarea id="chartNote" class="note-input" rows="2" maxlength="300" placeholder="Например: замер 29.11, температура 25°C…"></textarea>
+      </div>
     </section>
 
   </main>
@@ -164,6 +168,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="script.js?v=15"></script>
+  <script src="script.js?v=16"></script>
 </body>
 </html>
