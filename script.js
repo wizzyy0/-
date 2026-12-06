@@ -372,22 +372,25 @@ function renderLegend() {
 
 /* ---------- Наложение графиков ---------- */
 
-// добавляет сохранённый из кабинета график поверх построенного, другим цветом
+// добавляет сохранённый из кабинета график поверх построенного, другим цветом;
+// если сохранение составное (с наложениями) — переносим все его линии
 function addOverlayFromCabinet(item) {
   if (!chart) {
     showError('Сначала постройте график — затем наложите сохранённый поверх.');
     return;
   }
-  if (overlays.length >= OVERLAY_COLORS.length) {
-    showError(`Больше ${OVERLAY_COLORS.length} наложений не поддерживается.`);
+
+  const series = [{ rows: item.rows, note: item.note || '' }, ...(item.overlays || [])];
+  if (overlays.length + series.length > OVERLAY_COLORS.length) {
+    showError(`Максимум ${OVERLAY_COLORS.length} наложений: сейчас ${overlays.length}, в этом графике ${series.length} линий.`);
     return;
   }
 
-  overlays.push({
-    rows: item.rows.map(r => ({ a: r.a, b: r.b })),
-    note: item.note || '',
+  series.forEach(s => overlays.push({
+    rows: s.rows.map(r => ({ a: r.a, b: r.b })),
+    note: s.note || '',
     color: OVERLAY_COLORS[overlays.length % OVERLAY_COLORS.length],
-  });
+  }));
 
   hideError();
   buildChart();
@@ -814,7 +817,13 @@ function saveChartToCabinet() {
     swapped: swapCheckbox.checked,
     note: noteInput.value.trim(),
     lim: getAxisLimits(),
-    rows
+    rows,
+    // наложенные линии сохраняются вместе с основной — плитка повторяет то, что на экране
+    overlays: overlays.map(o => ({
+      rows: o.rows.map(r => ({ a: r.a, b: r.b })),
+      note: o.note || '',
+      color: o.color
+    }))
   };
 
   const list = getCharts(login);
@@ -890,7 +899,8 @@ function renderCabinet() {
     name.textContent = item.name;
     const date = document.createElement('div');
     date.className = 'cab-date';
-    date.textContent = `${item.date} · точек: ${item.rows.length}`;
+    const ovlN = (item.overlays || []).length;
+    date.textContent = `${item.date} · точек: ${item.rows.length}` + (ovlN ? ` · наложено: ${ovlN}` : '');
     info.appendChild(name);
     info.appendChild(date);
 
@@ -981,6 +991,22 @@ function renderCabinet() {
         .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y))
         .sort((a, b) => a.x - b.x);
 
+      // наложенные линии из сохранения — теми же цветами, что были на экране
+      const oDatasets = (item.overlays || []).map(o => ({
+        data: o.rows
+          .map(r => item.swapped ? { x: Number(r.b), y: Number(r.a) } : { x: Number(r.a), y: Number(r.b) })
+          .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y))
+          .sort((a, b) => a.x - b.x),
+        borderColor: o.color,
+        backgroundColor: 'transparent',
+        fill: false,
+        tension: 0.3,
+        pointRadius: 0,
+        pointHoverRadius: 0,
+        borderWidth: 2,
+      }));
+      const hasOv = oDatasets.length > 0;
+
       // фиксированный размер из реального контейнера
       // (responsive:false — иначе Chart.js залипает на фолбэке 300px в скрытой модалке)
       const w = Math.max(50, prev.clientWidth || 250);
@@ -996,13 +1022,13 @@ function renderCabinet() {
           datasets: [{
             data: mapped,
             borderColor: previewColor,
-            backgroundColor: t.fill,
-            fill: true,
+            backgroundColor: hasOv ? 'transparent' : t.fill,
+            fill: !hasOv,
             tension: 0.3,
             pointRadius: 0,
             pointHoverRadius: 0,
             borderWidth: 2,
-          }]
+          }, ...oDatasets]
         },
         options: {
           responsive: false,
@@ -1187,21 +1213,39 @@ function downloadItemPNG(item) {
   const baseColor = isDark() ? '#5b8cf7' : '#2563eb';
   Chart.defaults.color = t.tick;
 
+  // наложенные линии из сохранения — как на экране в момент сохранения
+  const oDatasets = (item.overlays || []).map(o => ({
+    data: o.rows
+      .map(r => swapped ? { x: Number(r.b), y: Number(r.a) } : { x: Number(r.a), y: Number(r.b) })
+      .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y))
+      .sort((a, b) => a.x - b.x),
+    borderColor: o.color,
+    backgroundColor: 'transparent',
+    fill: false,
+    tension: 0.3,
+    pointRadius: 3,
+    pointHoverRadius: 3,
+    pointBackgroundColor: o.color,
+    pointBorderColor: o.color,
+    pointBorderWidth: 2,
+  }));
+  const hasOv = oDatasets.length > 0;
+
   const tmp = new Chart(cv.getContext('2d'), {
     type: 'line',
     data: {
       datasets: [{
         data: pts,
         borderColor: baseColor,
-        backgroundColor: t.fill,
-        fill: true,
+        backgroundColor: hasOv ? 'transparent' : t.fill,
+        fill: !hasOv,
         tension: 0.3,
         pointRadius: 3,
         pointHoverRadius: 3,
         pointBackgroundColor: t.pointBg,
         pointBorderColor: baseColor,
         pointBorderWidth: 2,
-      }]
+      }, ...oDatasets]
     },
     options: {
       responsive: false,
@@ -1336,6 +1380,13 @@ function loadChartFromCabinet(item) {
     tr.querySelector('.val-db').value = r.b;
   });
   if (!tableBody.rows.length) addRow();
+
+  // восстанавливаем и наложенные линии — картинка становится как в момент сохранения
+  overlays = (item.overlays || []).map(o => ({
+    rows: o.rows.map(r => ({ a: r.a, b: r.b })),
+    note: o.note || '',
+    color: o.color
+  }));
 
   updateAxisLabels();
   closeModals();
