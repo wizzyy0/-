@@ -30,6 +30,12 @@ const title2 = document.getElementById('title2');
 let chart = null;
 let rowCounter = 0;
 
+// наложенные графики из кабинета: {rows, note, color} — рисуются поверх текущего
+let overlays = [];
+
+// палитра наложений (базовая линия графика — фирменная синяя)
+const OVERLAY_COLORS = ['#dc2626', '#16a34a', '#d97706', '#9333ea', '#0891b2', '#db2777', '#65a30d', '#ea580c'];
+
 /* ---------- Названия колонок и оси ---------- */
 
 const DEFAULT_NAME1 = 'Hz';
@@ -118,6 +124,7 @@ function clearTable() {
   rowCounter = 0;
   addRow();
   hideError();
+  overlays = [];
   chartCard.hidden = true;
   if (chart) { chart.destroy(); chart = null; }
 }
@@ -234,23 +241,47 @@ function buildChart() {
   const t = chartTheme();
   Chart.defaults.color = t.tick;
 
+  // при наложении заливку убираем — несколько полупрозрачных областей сливаются в кашу
+  const hasOverlay = overlays.length > 0;
+  const baseColor = isDark() ? '#5b8cf7' : '#2563eb';
+
+  const datasets = [{
+    label: noteInput.value.trim() || `${yLabel} / ${xLabel}`,
+    data: pts,
+    borderColor: baseColor,
+    backgroundColor: hasOverlay ? 'transparent' : t.fill,
+    fill: !hasOverlay,
+    tension: 0.3,
+    pointRadius: 5,
+    pointHoverRadius: 7,
+    pointBackgroundColor: t.pointBg,
+    pointBorderColor: baseColor,
+    pointBorderWidth: 2,
+  }];
+
+  // наложенные графики: те же координаты (учитывают «Поменять оси») и пределы осей
+  overlays.forEach((o) => {
+    const oPts = o.rows
+      .map(r => swapped ? { x: r.b, y: r.a } : { x: r.a, y: r.b })
+      .sort((a, b) => a.x - b.x);
+    datasets.push({
+      label: o.note || 'График',
+      data: oPts,
+      borderColor: o.color,
+      backgroundColor: 'transparent',
+      fill: false,
+      tension: 0.3,
+      pointRadius: 4,
+      pointHoverRadius: 6,
+      pointBackgroundColor: o.color,
+      pointBorderColor: o.color,
+      pointBorderWidth: 2,
+    });
+  });
+
   chart = new Chart(document.getElementById('chart'), {
     type: 'line',
-    data: {
-      datasets: [{
-        label: `${yLabel} / ${xLabel}`,
-        data: pts,
-        borderColor: isDark() ? '#5b8cf7' : '#2563eb',
-        backgroundColor: t.fill,
-        fill: true,
-        tension: 0.3,
-        pointRadius: 5,
-        pointHoverRadius: 7,
-        pointBackgroundColor: t.pointBg,
-        pointBorderColor: isDark() ? '#5b8cf7' : '#2563eb',
-        pointBorderWidth: 2,
-      }]
-    },
+    data: { datasets },
     options: {
       responsive: true,
       maintainAspectRatio: false,
@@ -286,11 +317,82 @@ function buildChart() {
     }
   });
 
+  renderLegend();
+
   chartCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 function fmt(n) {
   return Number.isInteger(n) ? n : Number(n).toFixed(2);
+}
+
+/* ---------- Легенда наложений (справа от графика) ---------- */
+
+// пункты: цветной квадратик + заметка; у наложений есть крестик «убрать»
+function renderLegend() {
+  const box = document.getElementById('chartLegend');
+  box.innerHTML = '';
+  if (!overlays.length) { box.hidden = true; return; }
+  box.hidden = false;
+
+  const mkItem = (color, note, overlayIdx) => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+
+    const sw = document.createElement('span');
+    sw.className = 'legend-swatch';
+    sw.style.background = color;
+
+    const txt = document.createElement('span');
+    txt.className = 'legend-text';
+    txt.textContent = note || 'без заметки';
+
+    item.appendChild(sw);
+    item.appendChild(txt);
+
+    if (overlayIdx !== null) {
+      const x = document.createElement('button');
+      x.className = 'legend-remove';
+      x.type = 'button';
+      x.title = 'Убрать наложение';
+      x.textContent = '✕';
+      x.addEventListener('click', () => {
+        overlays.splice(overlayIdx, 1);
+        buildChart();
+      });
+      item.appendChild(x);
+    }
+    return item;
+  };
+
+  // базовый график (текущая таблица) + все наложения
+  box.appendChild(mkItem(isDark() ? '#5b8cf7' : '#2563eb', noteInput.value.trim(), null));
+  overlays.forEach((o, i) => box.appendChild(mkItem(o.color, o.note, i)));
+}
+
+/* ---------- Наложение графиков ---------- */
+
+// добавляет сохранённый из кабинета график поверх построенного, другим цветом
+function addOverlayFromCabinet(item) {
+  if (!chart) {
+    showError('Сначала постройте график — затем наложите сохранённый поверх.');
+    return;
+  }
+  if (overlays.length >= OVERLAY_COLORS.length) {
+    showError(`Больше ${OVERLAY_COLORS.length} наложений не поддерживается.`);
+    return;
+  }
+
+  overlays.push({
+    rows: item.rows.map(r => ({ a: r.a, b: r.b })),
+    note: item.note || '',
+    color: OVERLAY_COLORS[overlays.length % OVERLAY_COLORS.length],
+  });
+
+  hideError();
+  buildChart();
+  const closeBtn = document.getElementById('cabClose');
+  if (closeBtn) closeBtn.click();
 }
 
 /* ---------- Экспорт PNG ---------- */
@@ -322,14 +424,50 @@ function downloadPNG() {
   });
   if (line) lines.push(line);
 
+  // легенда наложений справа: [цвет] — заметка (базовый график первым)
+  const legendItems = overlays.length
+    ? [{ color: isDark() ? '#5b8cf7' : '#2563eb', note }, ...overlays.map(o => ({ color: o.color, note: o.note }))]
+    : [];
+  const legendColW = legendItems.length ? Math.round(230 * dpr) : 0;
+
   const noteH = lines.length ? lines.length * lineH + Math.round(10 * dpr) : 0;
-  out.width = src.width;
+  out.width = src.width + legendColW;
   out.height = src.height + noteH;
 
   // белый фон вместо прозрачного — заметка читается в любой просмотрщике
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, out.width, out.height);
   ctx.drawImage(src, 0, 0);
+
+  if (legendColW) {
+    const smFont = `${Math.round(13 * dpr)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif`;
+    const swatch = Math.round(14 * dpr);
+    const gap = Math.round(8 * dpr);
+    const lh = Math.round(18 * dpr);
+    const textX = src.width + pad + swatch + gap;
+    const maxTextW = legendColW - pad * 2 - swatch - gap;
+
+    ctx.font = smFont;
+    ctx.textBaseline = 'top';
+    let y = pad;
+    legendItems.forEach((it) => {
+      ctx.fillStyle = it.color;
+      ctx.fillRect(src.width + pad, y + Math.round(2 * dpr), swatch, swatch);
+
+      // перенос текста заметки по ширине колонки легенды
+      ctx.fillStyle = '#3d4148';
+      let ly = y;
+      let l = '';
+      (it.note || 'без заметки').split(/\s+/).filter(Boolean).forEach((w) => {
+        const test = l ? l + ' ' + w : w;
+        if (ctx.measureText(test).width > maxTextW && l) { ctx.fillText(l, textX, ly); ly += lh; l = w; }
+        else l = test;
+      });
+      if (l) { ctx.fillText(l, textX, ly); ly += lh; }
+
+      y = Math.max(ly, y + swatch) + gap;
+    });
+  }
 
   if (lines.length) {
     ctx.font = font;
@@ -696,6 +834,13 @@ function renderCabinet() {
     loadBtn.textContent = 'Загрузить';
     loadBtn.addEventListener('click', () => loadChartFromCabinet(item));
 
+    const overlayBtn = document.createElement('button');
+    overlayBtn.className = 'btn btn-ghost btn-sm';
+    overlayBtn.type = 'button';
+    overlayBtn.textContent = 'Наложить';
+    overlayBtn.title = 'Наложить этот график поверх построенного (другим цветом, заметка — в легенде)';
+    overlayBtn.addEventListener('click', () => addOverlayFromCabinet(item));
+
     // заметка: показывается под названием; по клику — редактирование прямо в кабинете
     const noteBtn = document.createElement('button');
     noteBtn.className = 'btn btn-ghost btn-sm';
@@ -715,6 +860,7 @@ function renderCabinet() {
     });
 
     actions.appendChild(loadBtn);
+    actions.appendChild(overlayBtn);
     actions.appendChild(noteBtn);
     actions.appendChild(delBtn);
 

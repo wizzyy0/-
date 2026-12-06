@@ -317,9 +317,72 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 /* ---------- График ---------- */
 .chart-card { margin-top: 8px; }
 
+.chart-flex {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+}
+
 .chart-wrap {
   position: relative;
   height: 420px;
+  flex: 1;
+  min-width: 0;
+}
+
+/* легенда наложений справа от графика */
+.chart-legend {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-width: 150px;
+  max-width: 230px;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.legend-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.legend-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.legend-text {
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+
+.legend-remove {
+  margin-left: auto;
+  border: none;
+  background: none;
+  color: var(--muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0 2px;
+  line-height: 1;
+}
+
+.legend-remove:hover { color: var(--danger); }
+
+@media (max-width: 640px) {
+  .chart-flex { flex-direction: column; }
+
+  .chart-legend {
+    max-width: none;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+  }
 }
 
 /* ---------- Пределы осей ---------- */

@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hz / dB — построение графика</title>
-  <link rel="icon" type="image/png" href="favicon.png?v=17">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=17">
+  <link rel="icon" type="image/png" href="favicon.png?v=19">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=19">
   <meta property="og:title" content="Hz / dB — построение графика">
   <meta property="og:description" content="Введите значения в таблицу — и постройте график одним нажатием">
-  <meta property="og:image" content="https://wizzyy0.github.io/-/og-image.jpg?v=17">
+  <meta property="og:image" content="https://wizzyy0.github.io/-/og-image.jpg?v=19">
   <meta name="twitter:card" content="summary">
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=19">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <script>
     // применяем тему до первой отрисовки — чтобы не мигало
@@ -144,8 +144,11 @@
         </div>
         <p id="limError" class="error" hidden></p>
       </div>
-      <div class="chart-wrap">
-        <canvas id="chart"></canvas>
+      <div class="chart-flex">
+        <div class="chart-wrap">
+          <canvas id="chart"></canvas>
+        </div>
+        <div class="chart-legend" id="chartLegend" hidden></div>
       </div>
       <div class="note-area">
         <label class="note-label" for="chartNote">Заметка к графику — будет написана ниже графика в скачанном PNG</label>
@@ -191,6 +194,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="script.js?v=17"></script>
+  <script src="script.js?v=19"></script>
 </body>
 </html>
