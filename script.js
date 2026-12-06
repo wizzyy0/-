@@ -612,7 +612,9 @@ addRow();
 
 const USERS_KEY = 'gc_users_v1';
 const SESSION_KEY = 'gc_session_v1';
+const REMEMBER_KEY = 'gc_remember_v1'; // «Запомнить меня»: устройство остаётся доверенным
 const chartsKey = (login) => `gc_charts_${login}`;
+const foldersKey = (login) => `gc_folders_${login}`;
 const MAX_SAVED = 50;
 
 const btnLogin = document.getElementById('btnLogin');
@@ -635,7 +637,9 @@ const tabRegister = document.getElementById('tabRegister');
 const cabModal = document.getElementById('cabModal');
 const cabClose = document.getElementById('cabClose');
 const cabUser = document.getElementById('cabUser');
+const cabFoldersEl = document.getElementById('cabFolders');
 const cabList = document.getElementById('cabList');
+const authRemember = document.getElementById('authRemember');
 
 function sha256(str) {
   return crypto.subtle.digest('SHA-256', new TextEncoder().encode(str)).then((buf) =>
@@ -648,12 +652,33 @@ function getUsers() {
 }
 function setUsers(list) { localStorage.setItem(USERS_KEY, JSON.stringify(list)); }
 
-function currentLogin() { return localStorage.getItem(SESSION_KEY) || ''; }
+function currentLogin() {
+  // сессия живёт в localStorage (запомнен) или sessionStorage (до закрытия браузера)
+  return localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY) || '';
+}
 
 function getCharts(login) {
   try { return JSON.parse(localStorage.getItem(chartsKey(login))) || []; } catch (e) { return []; }
 }
 function setCharts(login, list) { localStorage.setItem(chartsKey(login), JSON.stringify(list)); }
+
+/* ---------- Папки кабинета ---------- */
+
+// активная папка: null = «Все»
+let activeFolder = null;
+
+function getFolders(login) {
+  try { const v = JSON.parse(localStorage.getItem(foldersKey(login))); return Array.isArray(v) ? v : []; }
+  catch (e) { return []; }
+}
+function setFolders(login, list) { localStorage.setItem(foldersKey(login), JSON.stringify(list)); }
+
+function getRemember() {
+  try {
+    const v = JSON.parse(localStorage.getItem(REMEMBER_KEY));
+    return (v && v.login) ? v : null;
+  } catch (e) { return null; }
+}
 
 function updateAuthUI() {
   const login = currentLogin();
@@ -671,6 +696,15 @@ function openAuth(mode, msg) {
   tabLogin.classList.toggle('active', mode === 'login');
   tabRegister.classList.toggle('active', mode === 'register');
   authSubmit.textContent = mode === 'login' ? 'Войти' : 'Создать аккаунт';
+  // «Запомнить меня»: подставляем сохранённый логин
+  const rem = getRemember();
+  if (mode === 'login' && rem) {
+    authLoginInput.value = rem.login;
+    authRemember.checked = true;
+  } else if (mode === 'register') {
+    authLoginInput.value = '';
+    authRemember.checked = false;
+  }
   if (msg) { authError.textContent = msg; authError.hidden = false; }
   authModal.hidden = false;
   setTimeout(() => authLoginInput.focus(), 50);
@@ -706,12 +740,12 @@ authForm.addEventListener('submit', async (e) => {
     const hash = await sha256(salt + pass);
     users.push({ login, salt, hash });
     setUsers(users);
-    localStorage.setItem(SESSION_KEY, login);
+    setSessionFor(login, authRemember.checked);
   } else {
     if (!existing) return authFail('Неверный логин или пароль.');
     const hash = await sha256(existing.salt + pass);
     if (hash !== existing.hash) return authFail('Неверный логин или пароль.');
-    localStorage.setItem(SESSION_KEY, existing.login);
+    setSessionFor(existing.login, authRemember.checked);
   }
 
   updateAuthUI();
@@ -719,13 +753,27 @@ authForm.addEventListener('submit', async (e) => {
   authForm.reset();
 });
 
+// сессия: «Запомнить меня» — надолго в localStorage, иначе — до закрытия браузера
+function setSessionFor(login, remember) {
+  if (remember) {
+    localStorage.setItem(SESSION_KEY, login);
+    localStorage.setItem(REMEMBER_KEY, JSON.stringify({ login }));
+  } else {
+    sessionStorage.setItem(SESSION_KEY, login);
+    localStorage.removeItem(REMEMBER_KEY);
+  }
+}
+
 btnLogin.addEventListener('click', () => openAuth('login'));
 tabLogin.addEventListener('click', () => openAuth('login'));
 tabRegister.addEventListener('click', () => openAuth('register'));
 authClose.addEventListener('click', closeModals);
 
 btnLogout.addEventListener('click', () => {
+  // явный выход — забываем и сессию, и «Запомнить меня»
   localStorage.removeItem(SESSION_KEY);
+  sessionStorage.removeItem(SESSION_KEY);
+  localStorage.removeItem(REMEMBER_KEY);
   updateAuthUI();
   closeModals();
 });
@@ -801,14 +849,21 @@ function destroyCabCharts() {
 
 function renderCabinet() {
   const login = currentLogin();
-  const list = getCharts(login);
+  const all = getCharts(login);
   destroyCabCharts();
   cabList.innerHTML = '';
+
+  renderFolderBar(login, all);
+
+  // активная папка фильтрует плитки; null = «Все»
+  const list = activeFolder ? all.filter(c => (c.folder || '') === activeFolder) : all;
 
   if (!list.length) {
     const p = document.createElement('p');
     p.className = 'cab-empty';
-    p.textContent = 'Пока нет сохранённых графиков. Постройте график и нажмите «Сохранить в кабинет».';
+    p.textContent = activeFolder
+      ? `В папке «${activeFolder}» пока пусто. Откройте «Все» и на плитке графика нажмите «В папку».`
+      : 'Пока нет сохранённых графиков. Постройте график и нажмите «Сохранить в кабинет».';
     cabList.appendChild(p);
     return;
   }
@@ -838,6 +893,14 @@ function renderCabinet() {
     date.textContent = `${item.date} · точек: ${item.rows.length}`;
     info.appendChild(name);
     info.appendChild(date);
+
+    // бейдж папки — только в общем списке «Все»
+    if (item.folder && !activeFolder) {
+      const fDiv = document.createElement('div');
+      fDiv.className = 'cab-tile-folder';
+      fDiv.textContent = `📁 ${item.folder}`;
+      info.appendChild(fDiv);
+    }
 
     if (item.note) {
       const noteDiv = document.createElement('div');
@@ -871,6 +934,14 @@ function renderCabinet() {
     overlayBtn.title = 'Наложить этот график поверх построенного (другим цветом, заметка — в легенде)';
     overlayBtn.addEventListener('click', () => addOverlayFromCabinet(item));
 
+    // переместить график в папку
+    const moveBtn = document.createElement('button');
+    moveBtn.className = 'btn btn-ghost btn-sm';
+    moveBtn.type = 'button';
+    moveBtn.textContent = 'В папку';
+    moveBtn.title = 'Переместить график в папку';
+    moveBtn.addEventListener('click', () => moveChartToFolder(tile, item));
+
     // заметка: по клику — редактирование прямо в плитке
     const noteBtn = document.createElement('button');
     noteBtn.className = 'btn btn-ghost btn-sm';
@@ -892,6 +963,7 @@ function renderCabinet() {
     actions.appendChild(dlBtn);
     actions.appendChild(loadBtn);
     actions.appendChild(overlayBtn);
+    actions.appendChild(moveBtn);
     actions.appendChild(noteBtn);
     actions.appendChild(delBtn);
 
@@ -945,6 +1017,144 @@ function renderCabinet() {
       }));
     });
   });
+}
+
+/* ---------- Панель папок ---------- */
+
+// чипы: «Все · N», папки с количеством, «+ Папка»
+function renderFolderBar(login, all) {
+  cabFoldersEl.innerHTML = '';
+  const folders = getFolders(login);
+  const countIn = f => all.filter(c => (c.folder || '') === f).length;
+
+  const mkChip = (label, val, cnt, deletable) => {
+    const chip = document.createElement('div');
+    chip.className = 'cab-chip' + (activeFolder === val ? ' active' : '');
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'cab-chip-btn';
+    btn.textContent = cnt != null ? `${label} · ${cnt}` : label;
+    btn.addEventListener('click', () => { activeFolder = val; renderCabinet(); });
+    chip.appendChild(btn);
+
+    if (deletable) {
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'cab-chip-del';
+      del.title = 'Удалить папку (графики останутся без папки)';
+      del.textContent = '✕';
+      del.addEventListener('click', () => deleteFolder(login, label));
+      chip.appendChild(del);
+    }
+    return chip;
+  };
+
+  cabFoldersEl.appendChild(mkChip('Все', null, all.length, false));
+  folders.forEach(f => cabFoldersEl.appendChild(mkChip(f, f, countIn(f), true)));
+
+  const addChip = document.createElement('div');
+  addChip.className = 'cab-chip cab-chip-new';
+  const addBtn = document.createElement('button');
+  addBtn.type = 'button';
+  addBtn.className = 'cab-chip-btn';
+  addBtn.textContent = '+ Папка';
+  addBtn.title = 'Создать папку';
+  addBtn.addEventListener('click', () => newFolderInline(login, addChip));
+  addChip.appendChild(addBtn);
+  cabFoldersEl.appendChild(addChip);
+}
+
+// создание папки прямо в панели: input + ОК + Отмена
+function newFolderInline(login, chip) {
+  chip.innerHTML = '';
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'cab-newfolder-input';
+  input.maxLength = 40;
+  input.placeholder = 'Название папки';
+
+  const create = () => {
+    const name = input.value.trim();
+    const folders = getFolders(login);
+    if (!name || name.toLowerCase() === 'все' ||
+        folders.some(f => f.toLowerCase() === name.toLowerCase())) {
+      input.classList.add('invalid');
+      input.focus();
+      return;
+    }
+    folders.push(name);
+    setFolders(login, folders);
+    activeFolder = name;
+    renderCabinet();
+  };
+
+  const ok = document.createElement('button');
+  ok.type = 'button';
+  ok.className = 'btn btn-primary btn-sm';
+  ok.textContent = 'ОК';
+  ok.addEventListener('click', create);
+
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'btn btn-ghost btn-sm';
+  cancel.textContent = 'Отмена';
+  cancel.addEventListener('click', renderCabinet);
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); create(); }
+  });
+
+  chip.appendChild(input);
+  chip.appendChild(ok);
+  chip.appendChild(cancel);
+  input.focus();
+}
+
+function deleteFolder(login, name) {
+  if (!confirm(`Удалить папку «${name}»? Графики останутся, но без папки.`)) return;
+  setFolders(login, getFolders(login).filter(f => f !== name));
+  const charts = getCharts(login);
+  charts.forEach(c => { if (c.folder === name) c.folder = ''; });
+  setCharts(login, charts);
+  if (activeFolder === name) activeFolder = null;
+  renderCabinet();
+}
+
+// переместить график: выбор папки прямо в плитке
+function moveChartToFolder(tile, item) {
+  const login = currentLogin();
+  const actions = tile.querySelector('.cab-actions');
+  actions.innerHTML = '';
+
+  const sel = document.createElement('select');
+  sel.className = 'cab-folder-select';
+  sel.appendChild(new Option('— Без папки —', ''));
+  getFolders(login).forEach(f => sel.appendChild(new Option(f, f)));
+  sel.value = item.folder || '';
+
+  const ok = document.createElement('button');
+  ok.type = 'button';
+  ok.className = 'btn btn-primary btn-sm';
+  ok.textContent = 'Переместить';
+  ok.addEventListener('click', () => {
+    const fresh = getCharts(login);
+    const it = fresh.find(c => c.id === item.id);
+    if (it) it.folder = sel.value;
+    setCharts(login, fresh);
+    renderCabinet();
+  });
+
+  const cancel = document.createElement('button');
+  cancel.type = 'button';
+  cancel.className = 'btn btn-ghost btn-sm';
+  cancel.textContent = 'Отмена';
+  cancel.addEventListener('click', renderCabinet);
+
+  actions.appendChild(sel);
+  actions.appendChild(ok);
+  actions.appendChild(cancel);
 }
 
 /* ---------- Скачивание PNG прямо из кабинета ---------- */
@@ -1144,11 +1354,22 @@ window.addEventListener('resize', () => {
   cabResizeTimer = setTimeout(renderCabinet, 150);
 });
 
-// старт: если «сессия» указывает на удалённый аккаунт — сбрасываем
+// старт: автовход по «Запомнить меня» + сброс сессии, указывающей на удалённый аккаунт
 (function initSession() {
+  if (!currentLogin()) {
+    const rem = getRemember();
+    if (rem && getUsers().some(u => u.login === rem.login)) {
+      sessionStorage.setItem(SESSION_KEY, rem.login);
+    } else if (rem) {
+      localStorage.removeItem(REMEMBER_KEY);
+    }
+  }
+
   const login = currentLogin();
   if (login && !getUsers().some(u => u.login === login)) {
     localStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(REMEMBER_KEY);
   }
   updateAuthUI();
 })();
