@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Hz / dB — построение графика</title>
-  <link rel="icon" type="image/png" href="favicon.png?v=17">
-  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=17">
+  <link rel="icon" type="image/png" href="favicon.png?v=18">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png?v=18">
   <meta property="og:title" content="Hz / dB — построение графика">
   <meta property="og:description" content="Введите значения в таблицу — и постройте график одним нажатием">
-  <meta property="og:image" content="https://wizzyy0.github.io/-/og-image.jpg?v=17">
+  <meta property="og:image" content="https://wizzyy0.github.io/-/og-image.jpg?v=18">
   <meta name="twitter:card" content="summary">
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <script>
     // применяем тему до первой отрисовки — чтобы не мигало
@@ -124,18 +124,16 @@
       <div class="limits-area">
         <div class="limits-head">
           <span class="limits-title">Пределы осей</span>
-          <span class="limits-hint">пусто = авто; что не влезло — обрежется, где данных нет — пусто</span>
+          <span class="limits-hint">минимум всегда 0; пусто = авто; что не влезло — обрежется</span>
         </div>
         <div class="limits-row">
           <div class="limits-group">
             <span class="limits-axis"><span id="limXName">Hz</span></span>
-            <label>мин <input type="number" id="limX1" step="any" placeholder="авто"></label>
-            <label>макс <input type="number" id="limX2" step="any" placeholder="авто"></label>
+            <label>макс <input type="number" id="limX2" step="any" min="0" placeholder="авто"></label>
           </div>
           <div class="limits-group">
             <span class="limits-axis"><span id="limYName">dB</span></span>
-            <label>мин <input type="number" id="limY1" step="any" placeholder="авто"></label>
-            <label>макс <input type="number" id="limY2" step="any" placeholder="авто"></label>
+            <label>макс <input type="number" id="limY2" step="any" min="0" placeholder="авто"></label>
           </div>
           <div class="limits-actions">
             <button id="limApply" class="btn btn-ghost btn-sm" type="button">Применить</button>
@@ -191,6 +189,6 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="script.js?v=17"></script>
+  <script src="script.js?v=18"></script>
 </body>
 </html>

@@ -10,9 +10,7 @@ const errorBox = document.getElementById('error');
 const chartCard = document.getElementById('chartCard');
 const downloadBtn = document.getElementById('download');
 const noteInput = document.getElementById('chartNote');
-const limX1 = document.getElementById('limX1');
 const limX2 = document.getElementById('limX2');
-const limY1 = document.getElementById('limY1');
 const limY2 = document.getElementById('limY2');
 const limApplyBtn = document.getElementById('limApply');
 const limResetBtn = document.getElementById('limReset');
@@ -170,7 +168,7 @@ function hideError() { errorBox.hidden = true; }
 
 /* ---------- Пределы осей ---------- */
 
-// читает поля пределов; пустое или нечисловое поле -> null (авто)
+// минимум осей всегда 0; пустое или нечисловое поле максимума -> null (авто)
 function getAxisLimits() {
   const val = (el) => {
     const raw = el.value.trim();
@@ -178,27 +176,27 @@ function getAxisLimits() {
     const n = Number(raw);
     return Number.isFinite(n) ? n : null;
   };
-  return { x1: val(limX1), x2: val(limX2), y1: val(limY1), y2: val(limY2) };
+  return { x1: 0, x2: val(limX2), y1: 0, y2: val(limY2) };
 }
 
 function showLimError(msg) { limErrorBox.textContent = msg; limErrorBox.hidden = false; }
 function hideLimError() { limErrorBox.hidden = true; }
 
 function applyLimits() {
-  const bad = [limX1, limX2, limY1, limY2]
+  const bad = [limX2, limY2]
     .find(el => el.value.trim() !== '' && !Number.isFinite(Number(el.value.trim())));
   if (bad) { showLimError('Пределы должны быть числами.'); return; }
 
   const l = getAxisLimits();
-  if (l.x1 !== null && l.x2 !== null && l.x1 >= l.x2) { showLimError('Минимум оси X должен быть меньше максимума.'); return; }
-  if (l.y1 !== null && l.y2 !== null && l.y1 >= l.y2) { showLimError('Минимум оси Y должен быть меньше максимума.'); return; }
+  if (l.x2 !== null && l.x2 <= 0) { showLimError('Максимум оси X должен быть больше 0.'); return; }
+  if (l.y2 !== null && l.y2 <= 0) { showLimError('Максимум оси Y должен быть больше 0.'); return; }
 
   hideLimError();
   if (chart) buildChart();
 }
 
 function resetLimits() {
-  [limX1, limX2, limY1, limY2].forEach(el => { el.value = ''; });
+  [limX2, limY2].forEach(el => { el.value = ''; });
   hideLimError();
   if (chart) buildChart();
 }
@@ -219,12 +217,11 @@ function buildChart() {
   const xLabel = swapped ? n[1] : n[0];
   const yLabel = swapped ? n[0] : n[1];
 
-  // пользовательские пределы осей: всё, что за ними — обрезается (Chart.js клипует отрисовку)
+  // пользовательские пределы осей: минимум всегда 0, всё что выше максимума — обрезается
   const lim = getAxisLimits();
-  if ((lim.x1 !== null && lim.x2 !== null && lim.x1 >= lim.x2) ||
-      (lim.y1 !== null && lim.y2 !== null && lim.y1 >= lim.y2)) {
-    // поля заполнены неправильно, но «Применить» не нажато — рисуем авто
-    lim.x1 = lim.x2 = lim.y1 = lim.y2 = null;
+  if ((lim.x2 !== null && lim.x2 <= 0) || (lim.y2 !== null && lim.y2 <= 0)) {
+    // поля заполнены неправильно, но «Применить» не нажато — максимум берём авто
+    lim.x2 = lim.y2 = null;
   }
 
   chartCard.hidden = false;
@@ -268,7 +265,7 @@ function buildChart() {
         // и точки теряют координаты (уезжают в 0)
         x: {
           type: 'linear',
-          min: lim.x1 ?? undefined,
+          min: 0,
           max: lim.x2 ?? undefined,
           title: { display: true, text: xLabel, color: t.title },
           grid: { color: t.grid },
@@ -276,7 +273,7 @@ function buildChart() {
         },
         y: {
           type: 'linear',
-          min: lim.y1 ?? undefined,
+          min: 0,
           max: lim.y2 ?? undefined,
           title: { display: true, text: yLabel, color: t.title },
           grid: { color: t.grid },
@@ -452,7 +449,7 @@ clearBtn.addEventListener('click', clearTable);
 downloadBtn.addEventListener('click', downloadPNG);
 limApplyBtn.addEventListener('click', applyLimits);
 limResetBtn.addEventListener('click', resetLimits);
-[limX1, limX2, limY1, limY2].forEach(el => el.addEventListener('keydown', (e) => {
+[limX2, limY2].forEach(el => el.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') { e.preventDefault(); applyLimits(); }
 }));
 name1Input.addEventListener('input', updateAxisLabels);
@@ -770,11 +767,9 @@ function loadChartFromCabinet(item) {
   swapCheckbox.checked = !!item.swapped;
   noteInput.value = item.note || '';
 
-  // пределы осей (в старых сохранениях их нет — оставляем авто)
+  // пределы осей: только максимумы, минимум всегда 0 (в старых сохранениях их нет — авто)
   const lim = item.lim || {};
-  limX1.value = lim.x1 ?? '';
   limX2.value = lim.x2 ?? '';
-  limY1.value = lim.y1 ?? '';
   limY2.value = lim.y2 ?? '';
   hideLimError();
 
