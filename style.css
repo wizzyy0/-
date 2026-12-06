@@ -632,32 +632,60 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
 .modal-submit { width: 100%; margin-top: 4px; }
 
-/* ---------- Личный кабинет ---------- */
-.cab-sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 14px; }
-
-.cab-list { display: flex; flex-direction: column; gap: 10px; }
-
-.cab-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+/* ---------- Личный кабинет: плитки ---------- */
+.modal--cab {
+  max-width: 900px;
+  width: min(94vw, 900px);
 }
 
-.cab-name { font-weight: 600; font-size: 0.95rem; }
+.cab-sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 14px; }
+
+.cab-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.cab-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.cab-preview {
+  height: 130px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+/* пустой canvas по умолчанию 300x150 и не должен раздувать сетку плиток */
+.cab-preview canvas {
+  max-width: 100%;
+}
+
+.cab-tile-info { min-width: 0; }
+
+.cab-name {
+  font-weight: 600;
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
 
 .cab-date {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   margin-top: 2px;
 }
 
 .cab-note {
   color: var(--text);
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   margin-top: 6px;
   padding: 8px 10px;
   background: var(--bg);
@@ -666,7 +694,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   word-break: break-word;
 }
 
-.cab-item-editing { flex-direction: column; align-items: stretch; }
+.cab-tile-editing { grid-column: 1 / -1; }
 
 .cab-note-input {
   font: inherit;
@@ -685,9 +713,14 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   background: var(--accent-soft);
 }
 
-.cab-item-editing .cab-actions { justify-content: flex-end; }
+.cab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+}
 
-.cab-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+.cab-actions .btn { flex: 0 0 auto; }
 
 .cab-del:hover { color: var(--danger); border-color: var(--danger); }
 
@@ -695,5 +728,11 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
 
 @media (max-width: 560px) {
   .user-name { display: none; }
-  .cab-item { flex-direction: column; align-items: flex-start; }
+
+  .modal--cab {
+    width: 100%;
+    max-width: none;
+  }
+
+  .cab-list { grid-template-columns: 1fr; }
 }

@@ -786,13 +786,23 @@ function openCabinet() {
   const login = currentLogin();
   if (!login) { openAuth('login', 'Войдите, чтобы открыть кабинет.'); return; }
   cabUser.textContent = `Аккаунт: ${login}`;
-  renderCabinet();
+  // сначала показываем модалку: Chart.js не может измерить контейнер, пока она скрыта
   cabModal.hidden = false;
+  renderCabinet();
+}
+
+// превью-графики плиток кабинета: уничтожаем при каждой перерисовке списка
+let cabCharts = [];
+
+function destroyCabCharts() {
+  cabCharts.forEach(c => c.destroy());
+  cabCharts = [];
 }
 
 function renderCabinet() {
   const login = currentLogin();
   const list = getCharts(login);
+  destroyCabCharts();
   cabList.innerHTML = '';
 
   if (!list.length) {
@@ -803,12 +813,23 @@ function renderCabinet() {
     return;
   }
 
+  const t = chartTheme();
+  const previewColor = isDark() ? '#5b8cf7' : '#2563eb';
+  const pendingPreviews = [];
+
   list.forEach((item) => {
-    const row = document.createElement('div');
-    row.className = 'cab-item';
+    const tile = document.createElement('div');
+    tile.className = 'cab-tile';
+
+    // мини-превью графика (без осей и подписей — только линия)
+    const prev = document.createElement('div');
+    prev.className = 'cab-preview';
+    const cv = document.createElement('canvas');
+    prev.appendChild(cv);
+    tile.appendChild(prev);
 
     const info = document.createElement('div');
-    info.className = 'cab-info';
+    info.className = 'cab-tile-info';
     const name = document.createElement('div');
     name.className = 'cab-name';
     name.textContent = item.name;
@@ -824,14 +845,23 @@ function renderCabinet() {
       noteDiv.textContent = item.note;
       info.appendChild(noteDiv);
     }
+    tile.appendChild(info);
 
     const actions = document.createElement('div');
     actions.className = 'cab-actions';
+
+    const dlBtn = document.createElement('button');
+    dlBtn.className = 'btn btn-primary btn-sm';
+    dlBtn.type = 'button';
+    dlBtn.textContent = 'Скачать PNG';
+    dlBtn.title = 'Скачать этот график картинкой (с заметкой внизу)';
+    dlBtn.addEventListener('click', () => downloadItemPNG(item));
 
     const loadBtn = document.createElement('button');
     loadBtn.className = 'btn btn-ghost btn-sm';
     loadBtn.type = 'button';
     loadBtn.textContent = 'Загрузить';
+    loadBtn.title = 'Открыть этот график в таблице';
     loadBtn.addEventListener('click', () => loadChartFromCabinet(item));
 
     const overlayBtn = document.createElement('button');
@@ -841,12 +871,12 @@ function renderCabinet() {
     overlayBtn.title = 'Наложить этот график поверх построенного (другим цветом, заметка — в легенде)';
     overlayBtn.addEventListener('click', () => addOverlayFromCabinet(item));
 
-    // заметка: показывается под названием; по клику — редактирование прямо в кабинете
+    // заметка: по клику — редактирование прямо в плитке
     const noteBtn = document.createElement('button');
     noteBtn.className = 'btn btn-ghost btn-sm';
     noteBtn.type = 'button';
     noteBtn.textContent = 'Заметка';
-    noteBtn.addEventListener('click', () => editNoteInCabinet(row, item));
+    noteBtn.addEventListener('click', () => editNoteInCabinet(tile, item));
 
     const delBtn = document.createElement('button');
     delBtn.className = 'btn btn-ghost btn-sm cab-del';
@@ -859,21 +889,184 @@ function renderCabinet() {
       renderCabinet();
     });
 
+    actions.appendChild(dlBtn);
     actions.appendChild(loadBtn);
     actions.appendChild(overlayBtn);
     actions.appendChild(noteBtn);
     actions.appendChild(delBtn);
 
-    row.appendChild(info);
-    row.appendChild(actions);
-    cabList.appendChild(row);
+    tile.appendChild(actions);
+    cabList.appendChild(tile);
+    pendingPreviews.push({ cv, item });
+  });
+
+  // все плитки уже в DOM — размеры контейнеров финальные; создаём превью в следующем кадре
+  requestAnimationFrame(() => {
+    pendingPreviews.forEach(({ cv, item }) => {
+      const prev = cv.parentElement;
+      const mapped = item.rows
+        .map(r => item.swapped ? { x: Number(r.b), y: Number(r.a) } : { x: Number(r.a), y: Number(r.b) })
+        .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y))
+        .sort((a, b) => a.x - b.x);
+
+      // фиксированный размер из реального контейнера
+      // (responsive:false — иначе Chart.js залипает на фолбэке 300px в скрытой модалке)
+      const w = Math.max(50, prev.clientWidth || 250);
+      const h = Math.max(40, prev.clientHeight || 116);
+      cv.width = w;
+      cv.height = h;
+      cv.style.width = w + 'px';
+      cv.style.height = h + 'px';
+
+      cabCharts.push(new Chart(cv, {
+        type: 'line',
+        data: {
+          datasets: [{
+            data: mapped,
+            borderColor: previewColor,
+            backgroundColor: t.fill,
+            fill: true,
+            tension: 0.3,
+            pointRadius: 0,
+            pointHoverRadius: 0,
+            borderWidth: 2,
+          }]
+        },
+        options: {
+          responsive: false,
+          animation: false,
+          events: [], // превью не реагирует на мышь
+          plugins: { legend: { display: false }, tooltip: { enabled: false } },
+          scales: {
+            x: { type: 'linear', display: false },
+            y: { type: 'linear', display: false }
+          }
+        }
+      }));
+    });
   });
 }
 
-// редактирование заметки сохранённого графика прямо в кабинете
-function editNoteInCabinet(row, item) {
-  row.innerHTML = '';
-  row.classList.add('cab-item-editing');
+/* ---------- Скачивание PNG прямо из кабинета ---------- */
+
+// рендерит сохранённый график на offscreen-canvas 1280x800 и скачивает PNG:
+// белое поле, заметка снизу, пределы осей из сохранения
+function downloadItemPNG(item) {
+  const W = 1280, H = 800, pad = 24, lineH = 22;
+  const cv = document.createElement('canvas');
+  cv.width = W;
+  cv.height = H;
+
+  const swapped = !!item.swapped;
+  const xLabel = swapped ? item.col2 : item.col1;
+  const yLabel = swapped ? item.col1 : item.col2;
+  const pts = item.rows
+    .map(r => swapped ? { x: Number(r.b), y: Number(r.a) } : { x: Number(r.a), y: Number(r.b) })
+    .filter(p => Number.isFinite(p.x) && Number.isFinite(p.y))
+    .sort((a, b) => a.x - b.x);
+
+  // пределы из сохранения (некорректные — игнорируем, рисуем авто)
+  const num = (v) => (typeof v === 'number' && Number.isFinite(v)) ? v : null;
+  let x1 = num(item.lim?.x1), x2 = num(item.lim?.x2);
+  let y1 = num(item.lim?.y1), y2 = num(item.lim?.y2);
+  if ((x1 !== null && x2 !== null && x1 >= x2) || (y1 !== null && y2 !== null && y1 >= y2)) {
+    x1 = x2 = y1 = y2 = null;
+  }
+
+  const t = chartTheme();
+  const baseColor = isDark() ? '#5b8cf7' : '#2563eb';
+  Chart.defaults.color = t.tick;
+
+  const tmp = new Chart(cv.getContext('2d'), {
+    type: 'line',
+    data: {
+      datasets: [{
+        data: pts,
+        borderColor: baseColor,
+        backgroundColor: t.fill,
+        fill: true,
+        tension: 0.3,
+        pointRadius: 3,
+        pointHoverRadius: 3,
+        pointBackgroundColor: t.pointBg,
+        pointBorderColor: baseColor,
+        pointBorderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: false,
+      animation: false,
+      events: [],
+      layout: { padding: 20 },
+      plugins: { legend: { display: false }, tooltip: { enabled: false } },
+      scales: {
+        x: {
+          type: 'linear',
+          min: x1 ?? undefined,
+          max: x2 ?? undefined,
+          title: { display: true, text: xLabel, color: t.title },
+          grid: { color: t.grid },
+          ticks: { color: t.tick }
+        },
+        y: {
+          type: 'linear',
+          min: y1 ?? undefined,
+          max: y2 ?? undefined,
+          title: { display: true, text: yLabel, color: t.title },
+          grid: { color: t.grid },
+          ticks: { color: t.tick }
+        }
+      }
+    }
+  });
+
+  // даём Chart.js дорисовать два кадра, затем собираем PNG и уничтожаем временный график
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const ctx = cv.getContext('2d');
+    const font = '15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
+
+    // перенос заметки на строки
+    ctx.font = font;
+    const note = (item.note || '').trim();
+    const lines = [];
+    let line = '';
+    note.split(/\s+/).filter(Boolean).forEach((w) => {
+      const test = line ? line + ' ' + w : w;
+      if (ctx.measureText(test).width > W - pad * 2 && line) { lines.push(line); line = w; }
+      else line = test;
+    });
+    if (line) lines.push(line);
+
+    const noteH = lines.length ? lines.length * lineH + 10 : 0;
+    const out = document.createElement('canvas');
+    out.width = W;
+    out.height = H + noteH;
+    const octx = out.getContext('2d');
+    octx.fillStyle = '#ffffff';
+    octx.fillRect(0, 0, out.width, out.height);
+    octx.drawImage(cv, 0, 0);
+    if (lines.length) {
+      octx.font = font;
+      octx.fillStyle = '#3d4148';
+      octx.textBaseline = 'top';
+      let y = H + 6;
+      lines.forEach((l) => { octx.fillText(l, pad, y); y += lineH; });
+    }
+
+    const a = document.createElement('a');
+    a.href = out.toDataURL('image/png');
+    const safe = s => s.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+    a.download = `graph-${safe(item.name)}-${safe(item.date)}.png`;
+    a.click();
+
+    tmp.destroy();
+  }));
+}
+
+// редактирование заметки сохранённого графика прямо в плитке
+function editNoteInCabinet(tile, item) {
+  tile.innerHTML = '';
+  tile.classList.add('cab-tile-editing');
 
   const ta = document.createElement('textarea');
   ta.className = 'cab-note-input';
@@ -905,8 +1098,8 @@ function editNoteInCabinet(row, item) {
 
   btns.appendChild(saveBtn);
   btns.appendChild(cancelBtn);
-  row.appendChild(ta);
-  row.appendChild(btns);
+  tile.appendChild(ta);
+  tile.appendChild(btns);
   ta.focus();
 }
 
@@ -942,6 +1135,14 @@ function loadChartFromCabinet(item) {
 btnCabinet.addEventListener('click', openCabinet);
 cabClose.addEventListener('click', closeModals);
 saveCabBtn.addEventListener('click', saveChartToCabinet);
+
+// превью фиксированного размера: при изменении окна перерисовываем открытый кабинет
+let cabResizeTimer = null;
+window.addEventListener('resize', () => {
+  if (cabModal.hidden) return;
+  clearTimeout(cabResizeTimer);
+  cabResizeTimer = setTimeout(renderCabinet, 150);
+});
 
 // старт: если «сессия» указывает на удалённый аккаунт — сбрасываем
 (function initSession() {
