@@ -322,6 +322,78 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   height: 420px;
 }
 
+/* ---------- Пределы осей ---------- */
+.limits-area {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+}
+
+.limits-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.limits-title { font-size: 0.9rem; font-weight: 600; }
+
+.limits-hint { font-size: 0.8rem; color: var(--muted); }
+
+.limits-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.limits-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.limits-axis {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding-bottom: 9px;
+}
+
+.limits-group label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.limits-group input {
+  font: inherit;
+  font-size: 0.88rem;
+  width: 84px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: inherit;
+}
+
+.limits-group input:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.limits-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
 /* ---------- Заметка к графику ---------- */
 .note-area {
   margin-top: 14px;

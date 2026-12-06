@@ -10,6 +10,15 @@ const errorBox = document.getElementById('error');
 const chartCard = document.getElementById('chartCard');
 const downloadBtn = document.getElementById('download');
 const noteInput = document.getElementById('chartNote');
+const limX1 = document.getElementById('limX1');
+const limX2 = document.getElementById('limX2');
+const limY1 = document.getElementById('limY1');
+const limY2 = document.getElementById('limY2');
+const limApplyBtn = document.getElementById('limApply');
+const limResetBtn = document.getElementById('limReset');
+const limErrorBox = document.getElementById('limError');
+const limXName = document.getElementById('limXName');
+const limYName = document.getElementById('limYName');
 const root = document.documentElement;
 const name1Input = document.getElementById('name1');
 const name2Input = document.getElementById('name2');
@@ -55,6 +64,10 @@ function updateAxisLabels() {
   document.querySelectorAll('.val-db').forEach(i => { i.placeholder = n[1]; });
 
   clearCol2Btn.textContent = `Очистить ${n[1]}`;
+
+  // подписи осей в блоке «Пределы осей» (учитывают swap)
+  limXName.textContent = swapped ? n[1] : n[0];
+  limYName.textContent = swapped ? n[0] : n[1];
 }
 
 /* ---------- Тема ---------- */
@@ -155,6 +168,41 @@ function collectData() {
 function showError(msg) { errorBox.textContent = msg; errorBox.hidden = false; }
 function hideError() { errorBox.hidden = true; }
 
+/* ---------- Пределы осей ---------- */
+
+// читает поля пределов; пустое или нечисловое поле -> null (авто)
+function getAxisLimits() {
+  const val = (el) => {
+    const raw = el.value.trim();
+    if (raw === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : null;
+  };
+  return { x1: val(limX1), x2: val(limX2), y1: val(limY1), y2: val(limY2) };
+}
+
+function showLimError(msg) { limErrorBox.textContent = msg; limErrorBox.hidden = false; }
+function hideLimError() { limErrorBox.hidden = true; }
+
+function applyLimits() {
+  const bad = [limX1, limX2, limY1, limY2]
+    .find(el => el.value.trim() !== '' && !Number.isFinite(Number(el.value.trim())));
+  if (bad) { showLimError('Пределы должны быть числами.'); return; }
+
+  const l = getAxisLimits();
+  if (l.x1 !== null && l.x2 !== null && l.x1 >= l.x2) { showLimError('Минимум оси X должен быть меньше максимума.'); return; }
+  if (l.y1 !== null && l.y2 !== null && l.y1 >= l.y2) { showLimError('Минимум оси Y должен быть меньше максимума.'); return; }
+
+  hideLimError();
+  if (chart) buildChart();
+}
+
+function resetLimits() {
+  [limX1, limX2, limY1, limY2].forEach(el => { el.value = ''; });
+  hideLimError();
+  if (chart) buildChart();
+}
+
 /* ---------- Построение графика ---------- */
 
 function buildChart() {
@@ -170,6 +218,14 @@ function buildChart() {
 
   const xLabel = swapped ? n[1] : n[0];
   const yLabel = swapped ? n[0] : n[1];
+
+  // пользовательские пределы осей: всё, что за ними — обрезается (Chart.js клипует отрисовку)
+  const lim = getAxisLimits();
+  if ((lim.x1 !== null && lim.x2 !== null && lim.x1 >= lim.x2) ||
+      (lim.y1 !== null && lim.y2 !== null && lim.y1 >= lim.y2)) {
+    // поля заполнены неправильно, но «Применить» не нажато — рисуем авто
+    lim.x1 = lim.x2 = lim.y1 = lim.y2 = null;
+  }
 
   chartCard.hidden = false;
 
@@ -212,12 +268,16 @@ function buildChart() {
         // и точки теряют координаты (уезжают в 0)
         x: {
           type: 'linear',
+          min: lim.x1 ?? undefined,
+          max: lim.x2 ?? undefined,
           title: { display: true, text: xLabel, color: t.title },
           grid: { color: t.grid },
           ticks: { color: t.tick }
         },
         y: {
           type: 'linear',
+          min: lim.y1 ?? undefined,
+          max: lim.y2 ?? undefined,
           title: { display: true, text: yLabel, color: t.title },
           grid: { color: t.grid },
           ticks: { color: t.tick }
@@ -390,6 +450,11 @@ clearCol2Btn.addEventListener('click', () => {
 buildBtn.addEventListener('click', buildChart);
 clearBtn.addEventListener('click', clearTable);
 downloadBtn.addEventListener('click', downloadPNG);
+limApplyBtn.addEventListener('click', applyLimits);
+limResetBtn.addEventListener('click', resetLimits);
+[limX1, limX2, limY1, limY2].forEach(el => el.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); applyLimits(); }
+}));
 name1Input.addEventListener('input', updateAxisLabels);
 name2Input.addEventListener('input', updateAxisLabels);
 name1Input.addEventListener('change', () => { if (chart) buildChart(); });
@@ -562,6 +627,7 @@ function saveChartToCabinet() {
     col2: c2,
     swapped: swapCheckbox.checked,
     note: noteInput.value.trim(),
+    lim: getAxisLimits(),
     rows
   };
 
@@ -703,6 +769,14 @@ function loadChartFromCabinet(item) {
   name2Input.value = item.col2;
   swapCheckbox.checked = !!item.swapped;
   noteInput.value = item.note || '';
+
+  // пределы осей (в старых сохранениях их нет — оставляем авто)
+  const lim = item.lim || {};
+  limX1.value = lim.x1 ?? '';
+  limX2.value = lim.x2 ?? '';
+  limY1.value = lim.y1 ?? '';
+  limY2.value = lim.y2 ?? '';
+  hideLimError();
 
   tableBody.innerHTML = '';
   rowCounter = 0;
